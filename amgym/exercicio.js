@@ -152,11 +152,25 @@
   function marcaSerie(i) {
     var r = (S.reg[at.tr.id] = S.reg[at.tr.id] || {}), dia = r[at.k] = (r[at.k] || regDe(at.tr.id, at.k) || []).slice();
     var feita = !!dia[i];
-    if (feita) dia[i] = null; else dia[i] = meta(i).slice(0, 2);
+    if (feita) dia[i] = null; else { dia[i] = meta(i).slice(0, 2); recorde(dia[i]); }
     while (dia.length && !dia[dia.length - 1]) dia.pop();
     grava(); toque();
     abreEx(at.i, false);
     if (!feita && S.auto !== false) iniciaCron();
+  }
+  /* recorde: carga acima de tudo que já foi feito neste exercício (corpo livre conta repetição) */
+  function recorde(v) {
+    if (!v || !at.hist) return;
+    var ant = at.hist.filter(function (x) { return !x.hoje; }); if (ant.length < 2) return;
+    var corpo = v[0] === 0, best = 0;
+    ant.forEach(function (x) { x.s.forEach(function (z) { if (z) best = Math.max(best, corpo ? z[1] : z[0]); }); });
+    var hoje = regDe(at.tr.id, at.k) || [], jaHoje = hoje.some(function (z, j) { return z && (corpo ? z[1] : z[0]) >= (corpo ? v[1] : v[0]) && z !== v; });
+    if ((corpo ? v[1] : v[0]) > best && !jaHoje) aviso('Recorde: ' + (corpo ? v[1] + ' repetições' : n(v[0]) + ' kg'));
+  }
+  function aviso(t) {
+    var el = document.getElementById('aviso'); if (!el) return;
+    el.querySelector('span').textContent = t; el.hidden = false; el.classList.remove('liga'); void el.offsetWidth; el.classList.add('liga');
+    clearTimeout(aviso.t); aviso.t = setTimeout(function () { el.hidden = true; }, 2600);
   }
   function toque() { if (S.cfg.vibra && navigator.vibrate) navigator.vibrate(18); }
   /* sugestão de progressão: bateu o topo da faixa em todas as séries nas duas últimas vezes */
@@ -327,7 +341,8 @@
         var m = (S.meta[at.tr.id] = S.meta[at.tr.id] || []); for (var j = 0; j < nSeries(); j++) if (!m[j]) m[j] = meta(j);
         m[i] = val.slice(0, 2);
       } else {
-        var r = (S.reg[at.tr.id] = S.reg[at.tr.id] || {}), dia = (r[at.k] = r[at.k] || regDe(at.tr.id, at.k) || []); dia[i] = val.slice();
+        recorde(val);
+        var r = (S.reg[at.tr.id] = S.reg[at.tr.id] || {}), dia = (r[at.k] = (r[at.k] || regDe(at.tr.id, at.k) || []).slice()); dia[i] = val.slice();
       }
       grava(); fechaFolha(); abreEx(at.i, false);
       toque();

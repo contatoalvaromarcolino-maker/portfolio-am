@@ -65,5 +65,9 @@
     ks.sort(); return ks[0] || HOJE;
   }
 
+  /* dentro do AM Operação: o mesmo guardador de arquivos da Licitação deixa o AMGYM abrir sem internet */
+  if ('serviceWorker' in navigator && location.pathname.indexOf('/am-operacao/') === 0) {
+    navigator.serviceWorker.register('/am-operacao/web/sw.js', { scope: '/am-operacao/' }).catch(function () {});
+  }
   window.__G = { HOJE: HOJE, S: S, grava: grava, reg: reg, hist: hist, feito: feito, nota: nota, inicio: inicio, iso: iso, resumo: resumo };
 })();
