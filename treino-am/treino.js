@@ -55,6 +55,7 @@
   function series(p) { return p.ex.reduce(function (n, x) { return n + (/min/.test(x.p) ? 0 : 3); }, 0); }
   function estado(k, p) {
     if (!p) return ['f-anel', 'Descanso'];
+    if (window.__SIM && k < window.__SIM.INICIO) return null;
     if (FEITOS[k]) return ['f-circulo', 'Feito'];
     if (k < HOJE) return ['f-quadrado', 'Não feito'];
     if (k === HOJE) return ['f-triangulo', 'Hoje'];
@@ -122,7 +123,7 @@
             '<button type="button" class="mv" data-pos="' + pos + '" data-dir="1" aria-label="Descer"' + (pos === ordem.length - 1 ? ' disabled' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></span>'
           : '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>') + '</li>';
       });
-      h += '</ol><div class="rodape-dia"><button type="button" class="comecar">' + (k === HOJE ? 'Começar treino' : FEITOS[k] ? 'Ver o resumo do treino' : 'Começar este treino') + '</button></div></div>';
+      h += '</ol><div class="rodape-dia"><button type="button" class="comecar">' + (k === HOJE ? 'Continuar treino' : FEITOS[k] ? 'Ver o resumo do treino' : 'Começar este treino') + '</button></div></div>';
     }
     v.innerHTML = h;
     window.__diaAtual = k;
@@ -156,6 +157,7 @@
       b.classList.remove('liga'); void b.offsetWidth; b.classList.add('liga');
     });
   });
+  window.__desenhaSemana = desenhaSemana;
   desenhaSemana(0);
   if (location.hash.length > 1) abreDia(location.hash.slice(1));
 })();

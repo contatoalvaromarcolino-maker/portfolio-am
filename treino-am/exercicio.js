@@ -6,6 +6,9 @@
   var CH = 'treino-am-proto';
   var S = {}; try { S = JSON.parse(localStorage.getItem(CH) || '{}'); } catch (e) { S = {}; }
   ['troca', 'reg', 'meta', 'nota', 'desc', 'aq', 'ordem'].forEach(function (k) { S[k] = S[k] || {}; });
+  var SIM = window.__SIM || { hist: {}, notas: {}, hoje: {} };
+  function regDe(id, k) { var r = (S.reg[id] || {})[k]; if (r) return r; return k === T.HOJE && SIM.hoje[id] ? SIM.hoje[id].map(function (z) { return z.slice(); }) : undefined; }
+  function notaDe(key) { return key in S.nota ? S.nota[key] : (SIM.notas[key] || ''); }
   function grava() { localStorage.setItem(CH, JSON.stringify(S)); }
   function cat(id) { for (var i = 0; i < CAT.length; i++) if (CAT[i][0] === id) return CAT[i]; return null; }
   function n(v) { return (Math.round(v * 10) / 10).toString().replace('.', ','); }
@@ -49,6 +52,11 @@
   function faixa(p) { var m = /(\d+)\s*×\s*(\d+)-(\d+)/.exec(p); return m ? { n: +m[1], lo: +m[2], hi: +m[3] } : null; }
   function passo(kg) { return kg >= 10 ? 2.5 : 1; }
   function historico(id, p, k) {
+    if (SIM.hist[id]) {
+      var out2 = SIM.hist[id].filter(function (x) { return x.d < k; }).map(function (x) { return { d: x.d, s: x.s }; });
+      var h2 = regDe(id, k); if (h2) out2.push({ d: k, s: h2, hoje: true });
+      return out2;
+    }
     var f = faixa(p), r = sorte(id), base = BASE[id] != null ? BASE[id] : 20, d = new Date(k + 'T12:00:00'), out = [];
     for (var w = 10; w >= 1; w--) {
       var dd = new Date(d); dd.setDate(d.getDate() - 7 * w);
@@ -61,7 +69,7 @@
       }
       out.push({ d: iso(dd), s: s });
     }
-    var hoje = (S.reg[id] || {})[k];
+    var hoje = regDe(id, k);
     if (hoje) out.push({ d: k, s: hoje, hoje: true });
     return out;
   }
@@ -105,13 +113,8 @@
     h += '<div class="gt">Anotações</div><div class="grp nota">' +
       '<div class="chips">' + ['Dormi mal', 'Comi mal', 'Pouca energia', 'Dor ou desconforto', 'Me senti forte'].map(function (t) {
         return '<button type="button" class="chip" data-t="' + t + '">' + t + '</button>'; }).join('') + '</div>' +
-      '<textarea id="nota" rows="3" placeholder="Por exemplo: peguei menos peso porque dormi cinco horas">' + (S.nota[nk] || '') + '</textarea>' +
+      '<textarea id="nota" rows="3" placeholder="Por exemplo: peguei menos peso porque dormi cinco horas">' + notaDe(nk) + '</textarea>' +
       '<p class="salvo" id="nota-salva" aria-live="polite"></p></div>';
-
-    var ordem = window.__ORDEM(d.getDay(), p), pos = ordem.indexOf(i), prox = p.ex[ordem[pos + 1]];
-    at.prox = ordem[pos + 1];
-    h += '<div class="rodape-dia">' + (prox ? '<button type="button" class="comecar" id="proximo">Próximo: ' + window.__TROCA(prox).n + '</button>'
-      : '<button type="button" class="comecar" id="proximo">Terminar treino</button>') + '</div>';
 
     V.innerHTML = h;
     document.getElementById('vista-dia').hidden = true;
@@ -125,31 +128,30 @@
     var ordem = window.__ORDEM(new Date(at.k + 'T12:00:00').getDay(), at.p);
     if (BASE[at.tr.id] === 0 || (ordem[0] !== at.i && !BARRA[at.tr.id])) return '';
     var m = meta(0)[0], pas = passo(m), feitas = S.aq[at.tr.id + '|' + at.k] || [];
-    var linhas = [[0.5, 8], [0.7, 4]].map(function (q, j) {
-      var kg = Math.max(pas, Math.round(m * q[0] / pas) * pas), ok = feitas[j];
-      return '<button type="button" class="serie aq' + (ok ? ' feita' : '') + '" data-aq="' + j + '" aria-pressed="' + !!ok + '"><span class="s-num">Aq' + (j + 1) + '</span>' +
-        '<span class="s-val"><span class="s-gr"><b>' + kgTxt(kg) + '</b><span class="x">×</span><b>' + q[1] + '</b><span class="s-un">rep</span></span>' +
-        '<span class="s-sub">' + Math.round(q[0] * 100) + '% da carga da 1ª série' + (BARRA[at.tr.id] ? ' · ' + anilhas(at.tr.id, kg).replace('Barra de ', 'barra ') : '') + '</span></span>' +
-        '<span class="s-est"><i class="dot ' + (ok ? 'f-circulo' : 'f-anel') + '" aria-hidden="true"></i></span></button>';
+    var linhas = cab('Aq.') + [[0.5, 8], [0.7, 4]].map(function (q, j) {
+      var kg = Math.max(pas, Math.round(m * q[0] / pas) * pas);
+      return linha(' aq', 'data-aq="' + j + '" aria-pressed="' + !!feitas[j] + '"', j + 1, kg, q[1], Math.round(q[0] * 100) + '%', feitas[j]);
     }).join('');
     return '<div class="gt">Aquecimento</div><div class="grp series-ex" id="aquec">' + linhas + '</div>';
   }
-  function nSeries() { var hoje = (S.reg[at.tr.id] || {})[at.k] || []; return Math.max(at.f.n, hoje.length, (S.meta[at.tr.id] || []).length); }
+  function nSeries() { var hoje = regDe(at.tr.id, at.k) || []; return Math.max(at.f.n, hoje.length, (S.meta[at.tr.id] || []).length); }
   function ultima() { for (var j = at.hist.length - 1; j >= 0; j--) if (!at.hist[j].hoje) return at.hist[j]; return null; }
   function meta(i) {
     var m = (S.meta[at.tr.id] || [])[i]; if (m) return m;
     var u = ultima(), s = u ? (u.s[i] || u.s[u.s.length - 1]) : [20, at.f.hi];
     return [s[0], at.f.hi];
   }
+  function cab(rot) { return '<div class="s-cab" aria-hidden="true"><span>' + rot + '</span><span>kg</span><span>rep</span><span>meta</span><span></span></div>'; }
+  function linha(cls, attr, num, kg, rep, meta, feita) {
+    return '<button type="button" class="serie' + cls + (feita ? ' feita' : '') + '" ' + attr + '><span class="s-num">' + num + '</span>' +
+      '<span class="s-kg">' + (kg === 0 ? 'corpo' : n(kg)) + '</span><span class="s-rep">' + rep + '</span><span class="s-meta">' + meta + '</span>' +
+      '<span class="s-est"><i class="dot ' + (feita ? 'f-circulo' : 'f-anel') + '" aria-hidden="true"></i></span></button>';
+  }
   function linhasSeries() {
-    var hoje = (S.reg[at.tr.id] || {})[at.k] || [], u = ultima(), h = '';
+    var hoje = regDe(at.tr.id, at.k) || [], u = ultima(), h = cab('Série');
     for (var i = 0; i < nSeries(); i++) {
-      var v = hoje[i], ul = u && u.s[i], m = meta(i), feita = !!v, mostra = v || ul || m;
-      h += '<button type="button" class="serie' + (feita ? ' feita' : '') + '" data-s="' + i + '">' +
-        '<span class="s-num">' + (i + 1) + 'ª</span>' +
-        '<span class="s-val"><span class="s-gr"><b>' + kgTxt(mostra[0]) + '</b><span class="x">×</span><b>' + mostra[1] + '</b><span class="s-un">rep</span></span>' +
-        '<span class="s-sub">' + (feita ? 'Feita hoje' + (v[2] ? ', esforço ' + v[2] : '') : ul ? 'Última vez' : 'Sem registro') + ' · meta ' + kgTxt(m[0]) + ' × ' + m[1] + '</span></span>' +
-        '<span class="s-est"><i class="dot ' + (feita ? 'f-circulo' : 'f-anel') + '" aria-hidden="true"></i></span></button>';
+      var v = hoje[i], ul = u && u.s[i], m = meta(i), mostra = v || ul || m;
+      h += linha('', 'data-s="' + i + '"', (i + 1) + 'ª', mostra[0], mostra[1], (m[0] === 0 ? '' : n(m[0])) + '×' + m[1], !!v);
     }
     return h;
   }
@@ -193,9 +195,6 @@
         b.classList.remove('liga'); void b.offsetWidth; b.classList.add('liga'); salvaNota();
       });
     });
-    document.getElementById('proximo').addEventListener('click', function () {
-      if (at.prox != null) abreEx(at.prox); else abreResumo();
-    });
   }
   var rolagemDia = 0;
   function fechaEx() {
@@ -225,7 +224,7 @@
 
   /* série: editar hoje ou a meta, média, recorde, gráfico e lista por data */
   function abreSerie(i, modo, rolaHist) {
-    var hoje = (S.reg[at.tr.id] || {})[at.k] || [], u = ultima();
+    var hoje = regDe(at.tr.id, at.k) || [], u = ultima();
     var val = modo === 'meta' ? meta(i).slice() : (hoje[i] || (u && u.s[i]) || meta(i)).slice();
     var pts = at.hist.map(function (s) { return { d: s.d, v: s.s[i], hoje: s.hoje }; }).filter(function (p) { return p.v; });
     var ant = pts.filter(function (p) { return !p.hoje; }).slice(-8);
@@ -244,18 +243,18 @@
       (modo === 'hoje' ? '<div class="esforco"><span class="p-r">Quão pesada foi? <span class="esf-dica">1 leve, 10 no limite</span></span><div class="esf-l" role="group" aria-label="Esforço de 1 a 10">' +
         [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (e) { return '<button type="button" data-e="' + e + '" aria-pressed="' + (val[2] === e) + '">' + e + '</button>'; }).join('') + '</div></div>' : '') +
       '<button type="button" class="comecar salvar" id="salvar-serie">' + (modo === 'meta' ? 'Salvar meta da ' + (i + 1) + 'ª série' : 'Salvar ' + (i + 1) + 'ª série') + '</button>' +
-      '<div class="kpis tres resumo"><div class="kpi fixo"><span class="v">' + (BASE[at.tr.id] === 0 ? '—' : n(mKg)) + '</span><span class="r">kg em média</span></div>' +
-      '<div class="kpi fixo"><span class="v">' + n(mRep) + '</span><span class="r">rep em média</span></div>' +
-      '<div class="kpi fixo"><span class="v">' + (rec[0] === 0 ? rec[1] : n(rec[0])) + '</span><span class="r"><i class="dot f-losango c-amarelo" aria-hidden="true"></i>' + (rec[0] === 0 ? 'rep, recorde' : 'kg, recorde') + '</span></div></div>' +
-      '<p class="nota-media">Média das últimas ' + ant.length + ' vezes nesta série.</p>' +
-      '<div class="gt" id="hist-t">Histórico da ' + (i + 1) + 'ª série</div>' + grafico(pts, mKg, rec) +
+      '<div class="kpis tres resumo"><div class="kpi fixo"><span class="v">' + (BASE[at.tr.id] === 0 ? '—' : n(mKg)) + '</span><span class="r">kg, média</span></div>' +
+      '<div class="kpi fixo"><span class="v">' + n(mRep) + '</span><span class="r">rep, média</span></div>' +
+      '<div class="kpi fixo"><span class="v">' + (rec[0] === 0 ? rec[1] : n(rec[0])) + '</span><span class="r"><i class="dot f-losango" aria-hidden="true"></i>' + (rec[0] === 0 ? 'rep, recorde' : 'kg, recorde') + '</span></div></div>' +
+      '<div class="gt" id="hist-t">Histórico da ' + (i + 1) + 'ª série</div><div class="' + at.p.c + '">' + grafico(pts, mKg, rec) + '</div>' +
       '<ol class="grp hist">' + pts.slice().reverse().map(function (p) {
-        var r = p.v[0] === rec[0] && p.v[1] === rec[1], nt = S.nota[at.tr.id + '|' + p.d];
+        var r = p.v[0] === rec[0] && p.v[1] === rec[1], nt = notaDe(at.tr.id + '|' + p.d);
         return '<li class="h-lin' + (p.hoje ? ' hoje' : '') + '"><span class="h-d">' + (p.hoje ? 'Hoje' : dataTxt(p.d)) + '</span>' +
           '<span class="h-v"><b>' + kgTxt(p.v[0]) + '</b> × ' + p.v[1] + (p.v[2] ? '<span class="h-e">esforço ' + p.v[2] + '</span>' : '') + '</span>' +
-          '<span class="h-m">' + (r ? '<i class="dot f-losango c-amarelo" aria-hidden="true"></i>Recorde' : '') + (nt ? '<span class="h-nt">' + nt + '</span>' : '') + '</span></li>';
+          '<span class="h-m">' + (r ? '<i class="dot f-losango" aria-hidden="true"></i>Recorde' : '') + '</span>' + (nt ? '<span class="h-nt">' + nt + '</span>' : '') + '</li>';
       }).join('') + '</ol>';
     abreFolha(h);
+    ligaGrafico(pts);
     if (rolaHist) setTimeout(function () { document.getElementById('hist-t').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300);
 
     F.querySelectorAll('.folha-series button').forEach(function (b) { b.addEventListener('click', function () { troca(function () { abreSerie(+b.dataset.s, modo); }); }); });
@@ -284,7 +283,7 @@
         var m = (S.meta[at.tr.id] = S.meta[at.tr.id] || []); for (var j = 0; j < nSeries(); j++) if (!m[j]) m[j] = meta(j);
         m[i] = val.slice(0, 2);
       } else {
-        var r = (S.reg[at.tr.id] = S.reg[at.tr.id] || {}), dia = (r[at.k] = r[at.k] || []); dia[i] = val.slice();
+        var r = (S.reg[at.tr.id] = S.reg[at.tr.id] || {}), dia = (r[at.k] = r[at.k] || regDe(at.tr.id, at.k) || []); dia[i] = val.slice();
       }
       grava(); fechaFolha(); abreEx(at.i, false);
       if (modo === 'hoje' && S.auto !== false) {
@@ -302,35 +301,54 @@
       '<span class="p-u">' + (c === 'kg' ? 'kg' : 'rep') + '</span></div>';
   }
 
-  /* gráfico em dois andares com o mesmo eixo de datas: carga em linha (com a média) e repetições em barras */
+  /* gráfico único: repetições em barras ao fundo e carga em linha por cima, com a média tracejada.
+     As barras não têm eixo próprio: cada uma traz o número escrito, e tocar numa data mostra tudo daquele dia. */
   function grafico(pts, mKg, rec) {
     if (!pts.length) return '';
-    var W = 320, L = 30, R = 12, H1 = 112, H2 = 64, top = 16, n1 = pts.length;
-    var xs = function (j) { return L + (n1 === 1 ? 0 : j * (W - L - R) / (n1 - 1)); };
+    var W = 330, L = 28, R = 8, T0 = 8, H = 150, B = H - 20, np = pts.length;
+    var passoX = (W - L - R) / np, xs = function (j) { return L + passoX * (j + 0.5); };
     var kgs = pts.map(function (p) { return p.v[0]; }), mn = Math.min.apply(0, kgs), mx = Math.max.apply(0, kgs);
     if (mx === mn) { mx += 2.5; mn = Math.max(0, mn - 2.5); }
-    var pad = (mx - mn) * 0.25; mn -= pad; mx += pad;
-    var y1 = function (v) { return top + (1 - (v - mn) / (mx - mn)) * (H1 - top - 8); };
-    var reps = pts.map(function (p) { return p.v[1]; }), rmx = Math.max.apply(0, reps);
-    var base2 = H1 + 18 + H2, y2 = function (v) { return base2 - v / rmx * (H2 - 14); };
-    var g = '<svg class="graf" viewBox="0 0 ' + W + ' ' + (base2 + 22) + '" role="img" aria-label="Carga e repetições ao longo dos treinos">';
-    g += '<text x="0" y="10" class="g-rot">Carga (kg)</text>';
-    [mn + pad, mx - pad].forEach(function (v) { g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y1(v) + '" y2="' + y1(v) + '" class="g-grade"/><text x="' + (L - 6) + '" y="' + (y1(v) + 4) + '" class="g-eixo" text-anchor="end">' + n(v) + '</text>'; });
-    if (BASE[at.tr.id] !== 0) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y1(mKg) + '" y2="' + y1(mKg) + '" class="g-media"/><text x="' + (L + 4) + '" y="' + (y1(mKg) + 13) + '" class="g-eixo g-med-t">média ' + n(mKg) + '</text>';
+    var pad = (mx - mn) * 0.3; mn = Math.max(0, mn - pad); mx += pad * 0.6;
+    var y1 = function (v) { return T0 + (1 - (v - mn) / (mx - mn)) * (B - T0 - 26); };
+    var rmx = Math.max.apply(0, pts.map(function (p) { return p.v[1]; })) * 1.05;
+    var y2 = function (v) { return B - v / rmx * (B - T0 - 30); };
+    var bw = Math.max(4, Math.min(14, passoX * 0.62)), rotula = passoX >= 15;
+    var g = '<svg class="graf" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Carga e repetições por treino">';
+    [mn + (mx - mn) * 0.25, mn + (mx - mn) * 0.75].forEach(function (v) {
+      var r = Math.round(v / 2.5) * 2.5; g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y1(r) + '" y2="' + y1(r) + '" class="g-grade"/><text x="' + (L - 5) + '" y="' + (y1(r) + 3.5) + '" class="g-eixo" text-anchor="end">' + n(r) + '</text>';
+    });
+    pts.forEach(function (p, j) {
+      g += '<rect x="' + (xs(j) - bw / 2) + '" y="' + y2(p.v[1]) + '" width="' + bw + '" height="' + (B - y2(p.v[1])) + '" rx="2.5" class="g-barra' + (p.hoje ? ' hoje' : '') + '"/>';
+      if (rotula) g += '<text x="' + xs(j) + '" y="' + (B - 4) + '" class="g-val" text-anchor="middle">' + p.v[1] + '</text>';
+    });
+    if (at && BASE[at.tr.id] !== 0) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y1(mKg) + '" y2="' + y1(mKg) + '" class="g-media"/>';
     g += '<polyline class="g-linha" points="' + pts.map(function (p, j) { return xs(j) + ',' + y1(p.v[0]); }).join(' ') + '"/>';
     pts.forEach(function (p, j) {
       var r = p.v[0] === rec[0] && p.v[1] === rec[1];
-      g += r ? '<rect x="' + (xs(j) - 5) + '" y="' + (y1(p.v[0]) - 5) + '" width="10" height="10" transform="rotate(45 ' + xs(j) + ' ' + y1(p.v[0]) + ')" class="g-rec"/>'
-        : '<circle cx="' + xs(j) + '" cy="' + y1(p.v[0]) + '" r="' + (p.hoje ? 5 : 3.5) + '" class="g-pt' + (p.hoje ? ' hoje' : '') + '"/>';
+      g += r ? '<rect x="' + (xs(j) - 4.5) + '" y="' + (y1(p.v[0]) - 4.5) + '" width="9" height="9" transform="rotate(45 ' + xs(j) + ' ' + y1(p.v[0]) + ')" class="g-rec"/>'
+        : '<circle cx="' + xs(j) + '" cy="' + y1(p.v[0]) + '" r="' + (p.hoje ? 4.5 : 3) + '" class="g-pt' + (p.hoje ? ' hoje' : '') + '"/>';
     });
-    g += '<text x="0" y="' + (H1 + 12) + '" class="g-rot">Repetições</text>';
-    var bw = Math.min(16, (W - L - R) / n1 * 0.55);
+    var cada = Math.ceil(np / 5);
     pts.forEach(function (p, j) {
-      g += '<rect x="' + (xs(j) - bw / 2) + '" y="' + y2(p.v[1]) + '" width="' + bw + '" height="' + (base2 - y2(p.v[1])) + '" rx="3" class="g-barra' + (p.hoje ? ' hoje' : '') + '"/>' +
-        '<text x="' + xs(j) + '" y="' + (y2(p.v[1]) - 4) + '" class="g-val" text-anchor="middle">' + p.v[1] + '</text>';
-      if (j % 2 === (n1 - 1) % 2) { var d = new Date(p.d + 'T12:00:00'); g += '<text x="' + xs(j) + '" y="' + (base2 + 16) + '" class="g-eixo" text-anchor="middle">' + (p.hoje ? 'hoje' : d.getDate() + '/' + (d.getMonth() + 1)) + '</text>'; }
+      if ((np - 1 - j) % cada === 0) { var d = new Date(p.d + 'T12:00:00'); g += '<text x="' + xs(j) + '" y="' + (H - 5) + '" class="g-eixo" text-anchor="middle">' + (p.hoje ? 'hoje' : d.getDate() + '/' + (d.getMonth() + 1)) + '</text>'; }
+      g += '<rect x="' + (xs(j) - passoX / 2) + '" y="0" width="' + passoX + '" height="' + B + '" class="g-alvo" data-j="' + j + '"/>';
     });
-    return g + '</svg>';
+    g += '<line class="g-guia" id="g-guia" x1="0" x2="0" y1="' + T0 + '" y2="' + B + '" visibility="hidden"/>';
+    return '<div class="graf-wrap"><div class="g-leg"><span><i class="lg-linha" aria-hidden="true"></i>Carga</span><span><i class="lg-barra" aria-hidden="true"></i>Repetições</span><span><i class="lg-media" aria-hidden="true"></i>Média</span></div>' +
+      '<p class="g-leitura" id="g-leitura" aria-live="polite"></p>' + g + '</svg></div>';
+  }
+  function ligaGrafico(pts) {
+    var svg = F.querySelector('.graf'); if (!svg) return;
+    var guia = document.getElementById('g-guia'), out = document.getElementById('g-leitura');
+    function mostra(j) {
+      var p = pts[j], a = svg.querySelector('.g-alvo[data-j="' + j + '"]'), x = +a.getAttribute('x') + +a.getAttribute('width') / 2;
+      guia.setAttribute('x1', x); guia.setAttribute('x2', x); guia.setAttribute('visibility', 'visible');
+      out.innerHTML = '<b>' + (p.hoje ? 'Hoje' : dataTxt(p.d)) + '</b> ' + kgTxt(p.v[0]) + ' × ' + p.v[1] + (p.v[2] ? ', esforço ' + p.v[2] : '');
+    }
+    svg.addEventListener('click', function (ev) { var a = ev.target.closest('.g-alvo'); if (a) mostra(+a.dataset.j); });
+    svg.addEventListener('pointermove', function (ev) { var a = ev.target.closest('.g-alvo'); if (a) mostra(+a.dataset.j); });
+    mostra(pts.length - 1);
   }
 
   /* resumo do fim do treino: volume, séries, recordes e comparação com a semana passada */
@@ -340,7 +358,7 @@
     var tHoje = 0, tAnt = 0, sF = 0, sT = 0, recs = 0, linhas = '';
     ordem.forEach(function (i) {
       var x = p.ex[i], tr = window.__TROCA(x), f = faixa(x.p); if (!f) return;
-      var hist = historico(tr.id, x.p, at.k), hoje = (S.reg[tr.id] || {})[at.k] || [], ant = hist.filter(function (s) { return !s.hoje; });
+      var hist = historico(tr.id, x.p, at.k), hoje = regDe(tr.id, at.k) || [], ant = hist.filter(function (s) { return !s.hoje; });
       var vH = volume(hoje), vA = volume(ant.length ? ant[ant.length - 1].s : []);
       var best = ant.reduce(function (a, s) { return Math.max(a, Math.max.apply(0, s.s.map(function (z) { return z[0]; }))); }, 0);
       if (hoje.some(function (z) { return z && z[0] > best; })) recs++;

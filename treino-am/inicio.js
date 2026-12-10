@@ -8,19 +8,6 @@
     trapezius: 'Trapézio', abs: 'Abdômen', forearm: 'Antebraço', quadriceps: 'Quadríceps', hamstring: 'Posterior de coxa',
     gluteal: 'Glúteo', calves: 'Panturrilha', adductors: 'Adutores' };
 
-  /* 1. séries da semana: segunda (peito e tríceps) e terça (dorsal e bíceps) feitas */
-  var SERIES = [
-    ['upper-back', 9, 18], ['chest', 9, 12], ['triceps', 9, 12], ['biceps', 9, 12],
-    ['deltoids', 0, 9], ['quadriceps', 0, 9], ['hamstring', 0, 9], ['calves', 0, 6], ['abs', 0, 3]
-  ];
-  var hs = '';
-  SERIES.forEach(function (s, i) {
-    var pct = Math.round(s[1] / s[2] * 100);
-    hs += '<li class="ser anima" style="--i:' + i + '"><span class="ser-n">' + NOME[s[0]] + '</span>' +
-      '<span class="ser-barra" role="img" aria-label="' + s[1] + ' de ' + s[2] + ' séries"><i style="width:' + pct + '%"></i></span>' +
-      '<span class="ser-v"><b>' + s[1] + '</b> de ' + s[2] + '</span></li>';
-  });
-  document.getElementById('series-semana').innerHTML = hs;
 
   /* 2. gordura por região: percentual da referência do InBody (100% = o esperado para a altura e o peso) */
   var FICHA = { data: '26/03/2026', pgc: '19,5', peso: '73,6', visceral: 6,
@@ -108,6 +95,34 @@
   ];
   window.__EXCAT = EX; window.__NOMEMUSC = NOME;
   var MUSC = ['chest', 'upper-back', 'deltoids', 'biceps', 'triceps', 'abs', 'quadriceps', 'hamstring', 'gluteal', 'calves', 'lower-back', 'trapezius', 'forearm', 'adductors'];
+  /* 1. séries da semana por músculo: feitas (pelos três meses simulados) contra as planejadas.
+     Conta só o músculo principal de cada exercício, o primeiro da lista do catálogo. */
+  (function () {
+    var T = window.__TREINO, SIM = window.__SIM, hoje = new Date(T.HOJE + 'T12:00:00'), seg = new Date(hoje);
+    seg.setDate(hoje.getDate() - ((hoje.getDay() + 6) % 7));
+    var plan = {}, feito = {}, ordem = [];
+    function principal(id) { for (var i = 0; i < EX.length; i++) if (EX[i][0] === id) return EX[i][2][0]; return null; }
+    for (var i = 0; i < 5; i++) {
+      var d = new Date(seg); d.setDate(seg.getDate() + i);
+      var k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      (T.PLANO[d.getDay()] || { ex: [] }).ex.forEach(function (x) {
+        var m = /(\d+)\s*×/.exec(x.p), mu = principal(x.id); if (!m || !mu) return;
+        if (ordem.indexOf(mu) < 0) ordem.push(mu);
+        plan[mu] = (plan[mu] || 0) + +m[1];
+        var reg = k === T.HOJE ? SIM.hoje[x.id] : ((SIM.hist[x.id] || []).filter(function (z) { return z.d === k; })[0] || {}).s;
+        if (reg) feito[mu] = (feito[mu] || 0) + reg.length;
+      });
+    }
+    var hs = '';
+    ordem.forEach(function (mu, i) {
+      var f = feito[mu] || 0, t = plan[mu], pct = Math.min(100, Math.round(f / t * 100));
+      hs += '<li class="ser anima" style="--i:' + i + '"><span class="ser-n">' + NOME[mu] + '</span>' +
+        '<span class="ser-barra" role="img" aria-label="' + f + ' de ' + t + ' séries"><i style="width:' + pct + '%"></i></span>' +
+        '<span class="ser-v"><b>' + f + '</b> de ' + t + '</span></li>';
+    });
+    document.getElementById('series-semana').innerHTML = hs;
+  })();
+
   var bib = document.getElementById('biblioteca'), sel = 'chest';
   function pintaSel(slug) {
     if (MUSC.indexOf(slug) < 0) return { cls: slug === 'hair' ? 'mu cabelo' : 'mu' };
